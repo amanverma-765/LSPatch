@@ -29,11 +29,60 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
+/**
+ * Signature bypass implementation for LSPatch.
+ *
+ * <p>Many Android apps verify their own APK signature as a tamper-detection mechanism.
+ * Since LSPatch modifies and re-signs the APK, these checks would fail. This class
+ * hooks the Android framework to return the original signature when apps query it.
+ *
+ * <h2>Bypass Levels</h2>
+ * <p>LSPatch supports multiple bypass levels (defined in {@link Constants}):
+ * <ul>
+ *   <li><b>Level 0 (DISABLE)</b>: No bypass - signature queries return LSPatch's signature</li>
+ *   <li><b>Level 1 (PM)</b>: Hooks PackageManager - covers most signature checks</li>
+ *   <li><b>Level 2 (PM_OPENAT)</b>: Also hooks file access - covers apps that read APK directly</li>
+ *   <li><b>Level 3 (MAX)</b>: Reserved for future use</li>
+ * </ul>
+ *
+ * <h2>How It Works</h2>
+ * <ol>
+ *   <li>Original signature is stored in config.json during patching</li>
+ *   <li>At runtime, LSPatch hooks {@link PackageParser#generatePackageInfo}</li>
+ *   <li>Also proxies {@link PackageInfo#CREATOR} to catch IPC signature queries</li>
+ *   <li>When the app queries its signature, we return the original instead</li>
+ *   <li>For level 2+, native openat() hook redirects APK reads to original</li>
+ * </ol>
+ *
+ * @see Constants#SIGBYPASS_LV_DISABLE
+ * @see Constants#SIGBYPASS_LV_PM
+ * @see Constants#SIGBYPASS_LV_PM_OPENAT
+ */
 public class SigBypass {
 
+    /** Log tag for signature bypass messages. */
     private static final String TAG = "LSPatch-SigBypass";
+
+    /**
+     * Cache of package names to their original signatures.
+     * Maps package name -> hex signature string. A null value means
+     * the package was checked but has no LSPatch config.
+     */
     private static final Map<String, String> signatures = new HashMap<>();
 
+    /**
+     * Replaces the signature in a PackageInfo with the original signature.
+     *
+     * <p>This method is called whenever a PackageInfo is created, either from
+     * PackageParser or from IPC parceling. It looks up the original signature
+     * from the LSPatch config embedded in the app's metadata.
+     *
+     * <p>Signature replacement supports both legacy {@code signatures} array
+     * (pre-Android P) and modern {@code signingInfo} (Android P+).
+     *
+     * @param context     Application context for PackageManager access
+     * @param packageInfo The PackageInfo to modify (mutated in place)
+     */
     private static void replaceSignature(Context context, PackageInfo packageInfo) {
         boolean hasSignature = (packageInfo.signatures != null && packageInfo.signatures.length != 0) || packageInfo.signingInfo != null;
         if (hasSignature) {
@@ -73,6 +122,15 @@ public class SigBypass {
         }
     }
 
+    /**
+     * Hooks PackageParser.generatePackageInfo() to intercept signature queries.
+     *
+     * <p>PackageParser is used when apps call {@code PackageManager.getPackageInfo()}
+     * with signature flags. This hook intercepts the result and replaces signatures
+     * before they're returned to the app.
+     *
+     * @param context Application context passed to signature replacement
+     */
     private static void hookPackageParser(Context context) {
         XposedBridge.hookAllMethods(PackageParser.class, "generatePackageInfo", new XC_MethodHook() {
             @Override
@@ -84,6 +142,18 @@ public class SigBypass {
         });
     }
 
+    /**
+     * Proxies PackageInfo.CREATOR to intercept IPC signature queries.
+     *
+     * <p>When PackageInfo is passed across process boundaries (e.g., from
+     * system_server), it's serialized via Parcel. This proxy intercepts the
+     * deserialization to replace signatures after the PackageInfo is recreated.
+     *
+     * <p>Also clears Parcel's internal CREATOR caches to ensure our proxy
+     * is used for all future deserialization.
+     *
+     * @param context Application context passed to signature replacement
+     */
     private static void proxyPackageInfoCreator(Context context) {
         Parcelable.Creator<PackageInfo> originalCreator = PackageInfo.CREATOR;
         Parcelable.Creator<PackageInfo> proxiedCreator = new Parcelable.Creator<>() {
@@ -116,6 +186,20 @@ public class SigBypass {
         }
     }
 
+    /**
+     * Applies signature bypass hooks based on the configured level.
+     *
+     * <p>This is the main entry point called from {@link LSPApplication#onLoad()}.
+     * It installs the appropriate hooks based on the bypass level:
+     * <ul>
+     *   <li>Level 1+: Hooks PackageParser and PackageInfo.CREATOR</li>
+     *   <li>Level 2+: Also enables native openat() hook for APK file access</li>
+     * </ul>
+     *
+     * @param context        Application context for hook installation
+     * @param sigBypassLevel The bypass level from patch config (0-3)
+     * @throws IOException If determining the original APK path fails (level 2+)
+     */
     static void doSigBypass(Context context, int sigBypassLevel) throws IOException {
         if (sigBypassLevel >= Constants.SIGBYPASS_LV_PM) {
             hookPackageParser(context);

@@ -1,3 +1,19 @@
+/**
+ * @file bypass_sig.cpp
+ * @brief Native implementation of signature bypass via openat() hook.
+ *
+ * This file implements the native-level signature bypass for LSPatch.
+ * It hooks the __openat() function in libc to redirect APK file access
+ * from the patched APK to the cached original APK.
+ *
+ * This is used for signature bypass level 2+ (PM_OPENAT) to handle apps
+ * that read their own APK directly via open()/openat() syscalls instead
+ * of using PackageManager APIs.
+ *
+ * @see org.lsposed.lspd.nativebridge.SigBypass - JNI interface
+ * @see org.lsposed.lspatch.loader.SigBypass - Java-level bypass
+ */
+
 //
 // Created by VIP on 2021/4/25.
 //
@@ -16,11 +32,24 @@ using lsplant::operator""_sym;
 
 namespace lspd {
 
+/** Path to the currently installed (patched) APK that will be intercepted. */
 std::string apkPath;
+
+/** Path to the cached original APK that accesses will be redirected to. */
 std::string redirectPath;
 
+/** libc shared library name for symbol resolution. */
 inline static constexpr auto kLibCName = "libc.so";
 
+/**
+ * @brief Gets or releases the libc ELF image for symbol lookup.
+ *
+ * Uses lazy initialization - the ELF image is only loaded when first needed.
+ * Call with release=true to free memory after hook installation is complete.
+ *
+ * @param release If true, releases the cached ELF image
+ * @return Reference to the ELF image unique_ptr
+ */
 std::unique_ptr<const SandHook::ElfImg> &GetC(bool release = false) {
     static std::unique_ptr<const SandHook::ElfImg> kImg = nullptr;
     if (release) {
@@ -41,8 +70,25 @@ inline static auto __openat_ =
     return backup(fd, pathname, flag, mode);
 };
 
+/**
+ * @brief Installs the __openat hook using the provided handler.
+ * @param handler LSPlant hook handler with inline hooker configured
+ * @return true if hook was successfully installed
+ */
 bool HookOpenat(const lsplant::HookHandler &handler) { return handler(__openat_); }
 
+/**
+ * @brief JNI implementation of SigBypass.enableOpenatHook().
+ *
+ * Installs the native openat() hook to redirect APK file access.
+ * When the patched APK path is opened, the hook redirects to the
+ * cached original APK path instead.
+ *
+ * @param env JNI environment (implicit from LSP_DEF_NATIVE_METHOD)
+ * @param clazz JNI class reference (implicit from LSP_DEF_NATIVE_METHOD)
+ * @param origApkPath Path to the patched APK to intercept
+ * @param cacheApkPath Path to redirect file access to
+ */
 LSP_DEF_NATIVE_METHOD(void, SigBypass, enableOpenatHook, jstring origApkPath,
                       jstring cacheApkPath) {
     auto r = HookOpenat(lsplant::InitInfo{
@@ -66,9 +112,18 @@ LSP_DEF_NATIVE_METHOD(void, SigBypass, enableOpenatHook, jstring origApkPath,
     GetC(true);
 }
 
+/** JNI native method registration table for SigBypass class. */
 static JNINativeMethod gMethods[] = {
     LSP_NATIVE_METHOD(SigBypass, enableOpenatHook, "(Ljava/lang/String;Ljava/lang/String;)V")};
 
+/**
+ * @brief Registers native methods for the SigBypass JNI bridge.
+ *
+ * Called during LSPatch initialization to register the enableOpenatHook
+ * native method with the JVM.
+ *
+ * @param env JNI environment
+ */
 void RegisterBypass(JNIEnv *env) { REGISTER_LSP_NATIVE_METHODS(SigBypass); }
 
 }  // namespace lspd

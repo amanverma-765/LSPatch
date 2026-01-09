@@ -17,6 +17,23 @@
  * Copyright (C) 2022 LSPosed Contributors
  */
 
+/**
+ * @file patch_loader.cpp
+ * @brief Implementation of the PatchLoader native runtime initialization.
+ *
+ * This file implements the native-side initialization for LSPatch. It handles:
+ * - Loading the LSPatch DEX into an InMemoryDexClassLoader
+ * - Setting up ART hooks via LSPlant
+ * - Disabling profile-guided optimization to prevent hook interference
+ * - Registering JNI methods for signature bypass
+ * - Invoking LSPApplication.onLoad() to start Java-side initialization
+ *
+ * The initialization flow is triggered from JNI_OnLoad in patch_main.cpp.
+ *
+ * @see patch_main.cpp - JNI entry point
+ * @see patch_loader.h - Class declaration
+ */
+
 //
 // Created by Nullptr on 2022/3/17.
 //

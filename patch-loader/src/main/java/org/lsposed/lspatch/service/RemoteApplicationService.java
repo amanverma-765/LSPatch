@@ -29,13 +29,56 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+/**
+ * Remote module service for LSPatch Manager mode.
+ *
+ * <p>When LSPatch operates in manager mode ({@code useManager=true}),
+ * modules are managed by the LSPatch Manager app instead of being embedded.
+ * This service connects to the Manager's ModuleService via bound service IPC.
+ *
+ * <h2>Manager Mode Benefits</h2>
+ * <ul>
+ *   <li>Modules can be enabled/disabled without re-patching</li>
+ *   <li>Module updates don't require app re-patching</li>
+ *   <li>Centralized module management across all patched apps</li>
+ * </ul>
+ *
+ * <h2>Connection Flow</h2>
+ * <ol>
+ *   <li>Binds to Manager's ModuleService with the target package name</li>
+ *   <li>Waits up to 1 second for service connection</li>
+ *   <li>Receives module list and configuration from Manager</li>
+ * </ol>
+ *
+ * <p>If the Manager is not installed or connection times out, a
+ * {@link RemoteException} is thrown and the app shows a toast message.
+ *
+ * @see LocalApplicationService
+ * @see ILSPApplicationService
+ */
 public class RemoteApplicationService implements ILSPApplicationService {
 
+    /** Log tag for remote service messages. */
     private static final String TAG = "LSPatch";
+
+    /** Fully qualified class name of the Manager's ModuleService. */
     private static final String MODULE_SERVICE = Constants.MANAGER_PACKAGE_NAME + ".manager.ModuleService";
 
+    /** The connected Manager service binder, or {@code null} if disconnected. */
     private volatile ILSPApplicationService service;
 
+    /**
+     * Creates a new RemoteApplicationService and connects to the Manager.
+     *
+     * <p>This constructor binds to the LSPatch Manager's ModuleService and
+     * blocks until the connection is established (max 1 second timeout).
+     *
+     * <p>On Android Q+, uses the modern bindService API. On older versions,
+     * uses reflection to call bindServiceAsUser for proper user context.
+     *
+     * @param context Application context for service binding
+     * @throws RemoteException If Manager is not installed or connection fails
+     */
     @SuppressLint("DiscouragedPrivateApi")
     public RemoteApplicationService(Context context) throws RemoteException {
         try {
@@ -83,31 +126,58 @@ public class RemoteApplicationService implements ILSPApplicationService {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Log muting is not supported in remote mode.
+     * @return Always {@code false}
+     */
     @Override
     public boolean isLogMuted() throws RemoteException {
         return false;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Delegates to the Manager service for legacy module list.
+     * @return Module list from Manager, or empty list if disconnected
+     */
     @Override
     public List<Module> getLegacyModulesList() throws RemoteException {
         return service == null ? new ArrayList<>() : service.getLegacyModulesList();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Delegates to the Manager service for modern module list.
+     * @return Module list from Manager, or empty list if disconnected
+     */
     @Override
     public List<Module> getModulesList() throws RemoteException {
         return service == null ? new ArrayList<>() : service.getModulesList();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Returns the standard shared_prefs directory for the given package.
+     * @param packageName Package to get preferences path for
+     * @return Absolute path to shared_prefs directory
+     */
     @Override
     public String getPrefsPath(String packageName) {
         return new File(Environment.getDataDirectory(), "data/" + packageName + "/shared_prefs/").getAbsolutePath();
     }
 
+    /** {@inheritDoc} */
     @Override
     public IBinder asBinder() {
         return service == null ? null : service.asBinder();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Manager binder injection is not used in this implementation.
+     * @return Always {@code null}
+     */
     @Override
     public ParcelFileDescriptor requestInjectedManagerBinder(List<IBinder> binder) {
         return null;
