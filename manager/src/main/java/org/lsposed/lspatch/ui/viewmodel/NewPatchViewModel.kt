@@ -14,16 +14,29 @@ import org.lsposed.lspatch.util.LSPPackageManager
 import org.lsposed.lspatch.util.LSPPackageManager.AppInfo
 import org.lsposed.patch.util.Logger
 
+/**
+ * ViewModel for the APK patching workflow.
+ *
+ * Manages state for the multi-step patching process:
+ * - APK selection
+ * - Patch configuration (mode, options)
+ * - Patching execution with logging
+ * - Result handling
+ *
+ * Uses a state machine pattern with [PatchState] and [ViewAction].
+ */
 class NewPatchViewModel : ViewModel() {
 
     companion object {
         private const val TAG = "NewPatchViewModel"
     }
 
+    /** States for the patching workflow. */
     enum class PatchState {
         INIT, SELECTING, CONFIGURING, PATCHING, FINISHED, ERROR
     }
 
+    /** User actions that drive state transitions. */
     sealed class ViewAction {
         object DoneInit : ViewAction()
         data class ConfigurePatch(val app: AppInfo) : ViewAction()
@@ -31,21 +44,31 @@ class NewPatchViewModel : ViewModel() {
         object LaunchPatch : ViewAction()
     }
 
+    /** Current workflow state. */
     var patchState by mutableStateOf(PatchState.INIT)
         private set
 
+    /** Use manager mode (true) or embedded modules (false). */
     var useManager by mutableStateOf(true)
+    /** Make the patched app debuggable. */
     var debuggable by mutableStateOf(false)
+    /** Override versionCode to 1 for downgrade installation. */
     var overrideVersionCode by mutableStateOf(false)
+    /** Signature bypass level (0-2). */
     var sigBypassLevel by mutableStateOf(2)
+    /** Inject loader as classes.dex instead of replacing. */
     var injectDex by mutableStateOf(false)
+    /** Modules to embed (embedded mode only). */
     var embeddedModules = emptyList<AppInfo>()
 
+    /** App being patched (set in CONFIGURING state). */
     lateinit var patchApp: AppInfo
         private set
+    /** Compiled patch options (set when PATCHING begins). */
     lateinit var patchOptions: Patcher.Options
         private set
 
+    /** Real-time log output during patching. Each entry is (logLevel, message). */
     val logs = mutableStateListOf<Pair<Int, String>>()
     private val logger = object : Logger() {
         override fun d(msg: String) {

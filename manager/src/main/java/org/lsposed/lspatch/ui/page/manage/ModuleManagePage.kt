@@ -28,6 +28,14 @@ import org.lsposed.lspatch.ui.component.AppItem
 import org.lsposed.lspatch.ui.viewmodel.manage.ModuleManageViewModel
 import org.lsposed.lspatch.util.LSPPackageManager
 
+/**
+ * Content body for the Modules management tab.
+ *
+ * Displays installed Xposed modules with their API version and description.
+ * Click opens module settings, long-press shows context menu with:
+ * - Module settings (if available)
+ * - App info (system settings)
+ */
 @Composable
 fun ModuleManageBody() {
     val context = LocalContext.current

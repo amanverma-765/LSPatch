@@ -62,6 +62,18 @@ import java.io.IOException
 
 private const val TAG = "AppManagePage"
 
+/**
+ * Content body for the Apps management tab.
+ *
+ * Displays list of patched applications with context menu options:
+ * - Update loader (if outdated)
+ * - Configure module scope (manager mode only)
+ * - Optimize (trigger DEX compilation)
+ * - Uninstall
+ *
+ * @param navigator For navigating to sub-screens
+ * @param resultRecipient Receives module selection results
+ */
 @Composable
 fun AppManageBody(
     navigator: DestinationsNavigator,
@@ -255,6 +267,14 @@ fun AppManageBody(
     }
 }
 
+/**
+ * Floating action button for creating new patches.
+ *
+ * Handles storage directory selection on first use, then shows
+ * a dialog to choose patch source (storage or app list).
+ *
+ * @param navigator For navigating to [NewPatchScreen]
+ */
 @Composable
 fun AppManageFab(navigator: DestinationsNavigator) {
     val context = LocalContext.current

@@ -14,6 +14,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 
+/**
+ * A dropdown menu that appears at the press location rather than a fixed position.
+ *
+ * Wraps [DropdownMenu] to track press position and display the menu at that
+ * exact location, providing a more contextual user experience. Supports both
+ * click and long-click interactions.
+ *
+ * @param modifier Modifier for the clickable container
+ * @param enabled Whether click interactions are enabled
+ * @param expanded Whether the dropdown is currently visible
+ * @param onDismissRequest Called when the dropdown should close
+ * @param onClick Called on normal click
+ * @param onLongClick Optional callback for long-press
+ * @param surface Composable content to display (the clickable area)
+ * @param content Dropdown menu items
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AnywhereDropdown(

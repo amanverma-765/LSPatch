@@ -36,6 +36,13 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 
+/**
+ * Settings screen for LSPatch configuration.
+ *
+ * Provides options for:
+ * - Keystore configuration (default or custom for APK signing)
+ * - Detailed patch logging toggle
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination
 @Composable

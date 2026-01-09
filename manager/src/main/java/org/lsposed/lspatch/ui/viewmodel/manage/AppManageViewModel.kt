@@ -25,15 +25,28 @@ import org.lsposed.patch.util.Logger
 import java.io.FileNotFoundException
 import java.util.zip.ZipFile
 
+/**
+ * ViewModel for the Apps management tab.
+ *
+ * Manages the list of patched applications and provides actions for:
+ * - Updating the LSPatch loader to a newer version
+ * - Triggering DEX optimization
+ *
+ * App list is derived from [LSPPackageManager.appList] by filtering
+ * apps with LSPatch metadata.
+ */
 class AppManageViewModel : ViewModel() {
 
     companion object {
         private const val TAG = "ManageViewModel"
     }
 
+    /** User actions for app management. */
     sealed class ViewAction {
+        /** Re-patch app with current loader version. */
         data class UpdateLoader(val appInfo: AppInfo, val config: PatchConfig) : ViewAction()
         object ClearUpdateLoaderResult : ViewAction()
+        /** Trigger DEX optimization via Shizuku. */
         data class PerformOptimize(val appInfo: AppInfo) : ViewAction()
         object ClearOptimizeResult : ViewAction()
     }
@@ -50,9 +63,11 @@ class AppManageViewModel : ViewModel() {
         }
     }
 
+    /** State of the loader update operation. */
     var updateLoaderState: ProcessingState<Result<Unit>> by mutableStateOf(ProcessingState.Idle)
         private set
 
+    /** State of the DEX optimization operation. */
     var optimizeState: ProcessingState<Boolean> by mutableStateOf(ProcessingState.Idle)
         private set
 

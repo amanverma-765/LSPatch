@@ -5,6 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.reflect.KProperty
 
+/**
+ * Compose state wrapper that triggers a side effect on value changes.
+ *
+ * Used for reactive properties that need to persist to SharedPreferences
+ * or perform other actions when modified. Supports property delegation.
+ *
+ * @param T Value type
+ * @param initial Starting value
+ * @param sideEffectSetter Called with new value after each change
+ */
 class DelegateState<T>(initial: T, private val sideEffectSetter: (T) -> Unit) {
     private var snapshot by mutableStateOf(initial)
 
@@ -20,6 +30,7 @@ class DelegateState<T>(initial: T, private val sideEffectSetter: (T) -> Unit) {
     operator fun component2(): (T) -> Unit = { value = it }
 }
 
+/** Factory function for creating [DelegateState] instances. */
 fun <T> delegateStateOf(initial: T, sideEffectSetter: (T) -> Unit) = DelegateState(initial, sideEffectSetter)
 
 @Suppress("NOTHING_TO_INLINE")

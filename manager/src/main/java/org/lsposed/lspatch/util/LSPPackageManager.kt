@@ -25,35 +25,66 @@ import me.zhanghai.android.appiconloader.AppIconLoader
 import org.lsposed.lspatch.config.ConfigManager
 import org.lsposed.lspatch.config.Configs
 import org.lsposed.lspatch.lspApp
+import org.lsposed.lspatch.share.ApksBundleHelper
 import org.lsposed.lspatch.share.Constants
 import java.io.File
 import java.io.IOException
 import java.text.Collator
 import java.util.*
-import java.util.zip.ZipInputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
+/**
+ * Central package management utilities for LSPatch Manager.
+ *
+ * Handles all app-related operations including:
+ * - Fetching and caching the installed app list
+ * - Loading app icons
+ * - Installing patched APKs via [ShizukuApi]
+ * - Uninstalling packages
+ * - Loading APK info from selected files
+ * - Launching app activities
+ *
+ * App list state is exposed as observable Compose state via [appList].
+ */
 object LSPPackageManager {
 
     private const val TAG = "LSPPackageManager"
+    /** Intent category for Xposed module settings activities. */
     private const val SETTINGS_CATEGORY = "de.robv.android.xposed.category.MODULE_SETTINGS"
 
+    /** Custom status code indicating user cancelled the operation. */
     const val STATUS_USER_CANCELLED = -2
 
+    /**
+     * Wrapper for [ApplicationInfo] with additional computed properties.
+     *
+     * @property app The underlying Android application info
+     * @property label Human-readable app name
+     */
     @Parcelize
     class AppInfo(val app: ApplicationInfo, val label: String) : Parcelable {
+        /** Whether this app is an Xposed module (has xposedminversion metadata). */
         val isXposedModule: Boolean
             get() = app.metaData?.get("xposedminversion") != null
     }
 
+    /** Observable list of installed applications. Updated by [fetchAppList]. */
     var appList by mutableStateOf(listOf<AppInfo>())
         private set
 
+    /** Icon loader configured for system app icon size. */
     @SuppressLint("StaticFieldLeak")
     private val iconLoader = AppIconLoader(lspApp.resources.getDimensionPixelSize(android.R.dimen.app_icon_size), false, lspApp)
+    /** Cache of loaded app icons keyed by package name. */
     private val appIcon = mutableMapOf<String, ImageBitmap>()
 
+    /**
+     * Fetches all installed applications and updates [appList].
+     *
+     * Also detects Xposed modules and syncs them with [ConfigManager].
+     * Runs on IO dispatcher. Icons are loaded and cached for later use.
+     */
     suspend fun fetchAppList() {
         withContext(Dispatchers.IO) {
             val pm = lspApp.packageManager
@@ -72,14 +103,34 @@ object LSPPackageManager {
         }
     }
 
+    /**
+     * Gets the cached icon for an app.
+     * @param appInfo App to get icon for (must have been loaded via [fetchAppList])
+     * @return Cached [ImageBitmap] for the app
+     */
     fun getIcon(appInfo: AppInfo) = appIcon[appInfo.app.packageName]!!
 
+    /**
+     * Removes all files from the temporary APK directory.
+     * Called before/after patching operations to clean up.
+     */
     suspend fun cleanTmpApkDir() {
         withContext(Dispatchers.IO) {
             lspApp.tmpApkDir.listFiles()?.forEach(File::delete)
         }
     }
 
+    /**
+     * Installs patched APKs from the configured storage directory.
+     *
+     * Looks for APK files in [Configs.storageDirectory]:
+     * 1. First checks for `.apks` bundle files (split APK archives)
+     * 2. Falls back to individual `-lspatched.apk` files
+     *
+     * Uses [ShizukuApi] for privileged installation without user confirmation.
+     *
+     * @return Pair of (status code, message) - status is [PackageInstaller] constant
+     */
     suspend fun install(): Pair<Int, String?> {
         Log.i(TAG, "Perform install patched apks")
         var status = PackageInstaller.STATUS_FAILURE
@@ -100,25 +151,20 @@ object LSPPackageManager {
                     }
 
                     if (bundleFile != null) {
-                        // Extract APKs from bundle and add to session
+                        // Extract APKs from bundle to temp dir, then add to session
                         Log.d(TAG, "Installing from bundle: ${bundleFile.name}")
                         val bundleInput = lspApp.contentResolver.openInputStream(bundleFile.uri)
                             ?: throw IOException("Cannot open bundle input stream")
-                        bundleInput.use {
-                            ZipInputStream(it).use { zis ->
-                                var entry = zis.nextEntry
-                                while (entry != null) {
-                                    if (entry.name.endsWith(".apk")) {
-                                        Log.d(TAG, "Extracting from bundle: ${entry.name}")
-                                        // Use entry.size if available, otherwise -1 for unknown size
-                                        val size = if (entry.size >= 0) entry.size else -1L
-                                        session.openWrite(entry.name, 0, size).use { output ->
-                                            zis.copyTo(output)
-                                            session.fsync(output)
-                                        }
-                                    }
-                                    zis.closeEntry()
-                                    entry = zis.nextEntry
+                        val extractedPaths = bundleInput.use {
+                            ApksBundleHelper.extractBundle(it, lspApp.tmpApkDir)
+                        }
+                        for (apkPath in extractedPaths) {
+                            val apkFile = File(apkPath)
+                            Log.d(TAG, "Adding from bundle: ${apkFile.name}")
+                            apkFile.inputStream().use { input ->
+                                session.openWrite(apkFile.name, 0, apkFile.length()).use { output ->
+                                    input.copyTo(output)
+                                    session.fsync(output)
                                 }
                             }
                         }
@@ -160,6 +206,12 @@ object LSPPackageManager {
         return Pair(status, message)
     }
 
+    /**
+     * Uninstalls a package using Shizuku privileges.
+     *
+     * @param packageName Package to uninstall
+     * @return Pair of (status code, message)
+     */
     suspend fun uninstall(packageName: String): Pair<Int, String?> {
         var status = PackageInstaller.STATUS_FAILURE
         var message: String? = null
@@ -186,6 +238,15 @@ object LSPPackageManager {
         return Pair(status, message)
     }
 
+    /**
+     * Parses APK files to extract application info.
+     *
+     * Copies selected APKs to temp directory, parses them via [PackageManager],
+     * and returns [AppInfo] objects. Handles both base APKs and split APKs.
+     *
+     * @param apks URIs of APK files to parse
+     * @return Result containing list of [AppInfo] or error
+     */
     suspend fun getAppInfoFromApks(apks: List<Uri>): Result<List<AppInfo>> {
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -229,6 +290,14 @@ object LSPPackageManager {
         }
     }
 
+    /**
+     * Gets a launch intent for an app's main activity.
+     *
+     * Tries CATEGORY_INFO first, then falls back to CATEGORY_LAUNCHER.
+     *
+     * @param packageName Package to launch
+     * @return Intent to start the app, or null if no launchable activity
+     */
     fun getLaunchIntentForPackage(packageName: String): Intent? {
         val intentToResolve = Intent(Intent.ACTION_MAIN)
         intentToResolve.addCategory(Intent.CATEGORY_INFO)
@@ -252,6 +321,15 @@ object LSPPackageManager {
             )
     }
 
+    /**
+     * Gets an intent for an Xposed module's settings activity.
+     *
+     * Looks for activities with [SETTINGS_CATEGORY]. Falls back to
+     * [getLaunchIntentForPackage] if no settings activity is declared.
+     *
+     * @param packageName Module package name
+     * @return Intent to open settings, or launch intent, or null
+     */
     fun getSettingsIntent(packageName: String): Intent? {
         val intentToResolve = Intent(Intent.ACTION_MAIN)
         intentToResolve.addCategory(SETTINGS_CATEGORY)

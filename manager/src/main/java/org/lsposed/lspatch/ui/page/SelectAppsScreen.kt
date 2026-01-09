@@ -32,12 +32,30 @@ import org.lsposed.lspatch.ui.viewmodel.SelectAppsViewModel
 import org.lsposed.lspatch.util.LSPPackageManager
 import org.lsposed.lspatch.util.LSPPackageManager.AppInfo
 
+/**
+ * Result type returned from [SelectAppsScreen].
+ */
 @Parcelize
 sealed class SelectAppsResult : Parcelable {
+    /** Single app selection result. */
     data class SingleApp(val selected: AppInfo) : SelectAppsResult()
+    /** Multiple app selection result. */
     data class MultipleApps(val selected: List<AppInfo>) : SelectAppsResult()
 }
 
+/**
+ * App selection screen with search and filtering.
+ *
+ * Supports two modes:
+ * - Single select: For choosing an app to patch (filters out system apps)
+ * - Multi select: For choosing Xposed modules (filters to modules only)
+ *
+ * Returns [SelectAppsResult] via navigation back.
+ *
+ * @param navigator Result navigator for returning selection
+ * @param multiSelect Whether to allow multiple selections
+ * @param initialSelected Package names to pre-select (multi-select only)
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination
 @Composable

@@ -11,6 +11,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 
+/**
+ * LSPatch application theme wrapper.
+ *
+ * Applies Material 3 theming with support for dynamic colors (Android 12+)
+ * and automatic dark/light mode. Also configures the status bar appearance
+ * to match the theme.
+ *
+ * @param isDarkTheme Whether to use dark color scheme (defaults to system setting)
+ * @param enableDynamicColor Whether to use Material You dynamic colors (Android 12+)
+ * @param content Composable content to theme
+ */
 @Composable
 fun LSPTheme(
     isDarkTheme: Boolean = isSystemInDarkTheme(),

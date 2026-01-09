@@ -13,14 +13,52 @@ import org.lsposed.patch.util.Logger
 import java.io.IOException
 import java.util.Collections.addAll
 
+/**
+ * Android interface for the LSPatch CLI patching tool.
+ *
+ * This object provides a coroutine-friendly wrapper around the CLI [LSPatch] tool,
+ * handling file I/O operations and integrating with Android's Storage Access Framework.
+ *
+ * ## Patching Flow
+ * 1. Build command-line arguments from [Options]
+ * 2. Execute [LSPatch.doCommandLine] on IO dispatcher
+ * 3. Clean up old patched files from output directory
+ * 4. Copy new patched files (bundle or individual APKs) to output
+ *
+ * ## Output Formats
+ * - Single APK apps: Individual `-lspatched.apk` files
+ * - Split APK apps: Single `.apks` bundle containing all splits
+ *
+ * @see LSPatch CLI patching implementation
+ * @see Options configuration class
+ */
 object Patcher {
 
+    /**
+     * Configuration options for a patching operation.
+     *
+     * Encapsulates all parameters needed to invoke the CLI patcher,
+     * providing conversion to command-line argument format.
+     *
+     * @property injectDex If true, inject DEX as secondary; otherwise replace classes.dex
+     * @property config Patch configuration (debuggable, signature bypass level, etc.)
+     * @property apkPaths List of APK file paths to patch (base + splits for split APKs)
+     * @property embeddedModules Optional list of module APK paths to embed (standalone mode)
+     */
     class Options(
         private val injectDex: Boolean,
         private val config: PatchConfig,
         private val apkPaths: List<String>,
         private val embeddedModules: List<String>?
     ) {
+        /**
+         * Converts options to CLI argument array.
+         *
+         * Builds the complete command-line argument list for [LSPatch],
+         * including APK paths, flags, module paths, and keystore configuration.
+         *
+         * @return Array of command-line arguments
+         */
         fun toStringArray(): Array<String> {
             return buildList {
                 addAll(apkPaths)
@@ -41,6 +79,17 @@ object Patcher {
         }
     }
 
+    /**
+     * Executes the APK patching operation.
+     *
+     * This suspend function runs the patching on [Dispatchers.IO] and handles
+     * the complete workflow: patching, cleanup of old files, and copying results
+     * to the user-selected output directory via Storage Access Framework.
+     *
+     * @param logger Logger instance for progress and error messages
+     * @param options Patching configuration options
+     * @throws IOException If output directory is not configured or file operations fail
+     */
     suspend fun patch(logger: Logger, options: Options) {
         withContext(Dispatchers.IO) {
             LSPatch(logger, *options.toStringArray()).doCommandLine()

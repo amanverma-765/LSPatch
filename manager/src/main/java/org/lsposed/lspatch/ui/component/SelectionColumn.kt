@@ -15,8 +15,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
+/**
+ * Scope providing composable functions for [SelectionColumn] items.
+ */
 object SelectionColumnScope {
 
+    /**
+     * A selectable option item with icon, title, and optional expandable content.
+     *
+     * When selected, the background color changes and any description or
+     * extra content animates into view.
+     *
+     * @param modifier Modifier for the row container
+     * @param selected Whether this item is currently selected
+     * @param onClick Called when the item is tapped
+     * @param icon Icon displayed on the left
+     * @param title Primary text label
+     * @param desc Optional description shown when selected
+     * @param extraContent Optional composable shown when selected
+     */
     @Composable
     fun SelectionItem(
         modifier: Modifier = Modifier,
@@ -76,7 +93,15 @@ object SelectionColumnScope {
     }
 }
 
-
+/**
+ * A column of mutually exclusive selection items with rounded corners.
+ *
+ * Provides a radio-group-like selection UI where items are visually
+ * connected with minimal spacing and rounded container edges.
+ *
+ * @param modifier Modifier for the outer column
+ * @param content Selection items using [SelectionColumnScope]
+ */
 @Composable
 fun SelectionColumn(
     modifier: Modifier = Modifier,

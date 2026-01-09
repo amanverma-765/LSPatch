@@ -12,6 +12,12 @@ import androidx.compose.ui.text.style.TextAlign
 import com.ramcosta.composedestinations.annotation.Destination
 import org.lsposed.lspatch.ui.component.CenterTopBar
 
+/**
+ * Logs screen placeholder.
+ *
+ * Reserved for future implementation of LSPatch operation logs
+ * and debugging information display.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination
 @Composable

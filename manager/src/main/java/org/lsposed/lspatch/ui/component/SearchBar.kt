@@ -28,6 +28,20 @@ import androidx.compose.ui.unit.dp
 
 private const val TAG = "SearchBar"
 
+/**
+ * Top app bar with integrated search functionality.
+ *
+ * Displays a title that animates into a search text field when the
+ * search icon is tapped. The keyboard automatically shows when
+ * entering search mode.
+ *
+ * @param title Composable content for the bar title
+ * @param searchText Current search query text
+ * @param onSearchTextChange Called when search text changes
+ * @param onClearClick Called when the clear/close button is pressed
+ * @param onBackClick Called when navigation back is pressed
+ * @param onConfirm Optional callback when keyboard "Done" is pressed
+ */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SearchAppBar(

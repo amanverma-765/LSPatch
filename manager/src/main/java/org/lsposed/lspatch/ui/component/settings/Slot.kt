@@ -11,6 +11,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
+/**
+ * Base slot component for settings list items.
+ *
+ * Provides consistent layout for icon, title, description, and action area.
+ * Used as foundation for [SettingsItem], [SettingsCheckBox], [SettingsSwitch].
+ *
+ * @param modifier Modifier for the row
+ * @param enabled Whether the item appears enabled (affects opacity)
+ * @param icon Optional leading icon
+ * @param title Primary text
+ * @param desc Optional secondary text
+ * @param extraContent Additional content below description
+ * @param action Trailing action composable (checkbox, switch, etc.)
+ */
 @Composable
 fun SettingsSlot(
     modifier: Modifier,
@@ -60,6 +74,10 @@ fun SettingsSlot(
     }
 }
 
+/**
+ * Settings item without trailing action.
+ * Convenience wrapper around [SettingsSlot] for informational items.
+ */
 @Composable
 fun SettingsItem(
     modifier: Modifier = Modifier,

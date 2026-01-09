@@ -14,6 +14,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
+/**
+ * Modal dialog displaying a loading spinner.
+ *
+ * Non-dismissible dialog shown during blocking operations like
+ * patching or installation. Prevents user interaction until
+ * the operation completes.
+ */
 @Preview
 @Composable
 fun LoadingDialog() {

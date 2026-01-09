@@ -12,6 +12,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 
+/**
+ * Settings item with a trailing checkbox.
+ *
+ * Note: Click handling must be added via the [modifier] parameter;
+ * the checkbox itself does not handle clicks.
+ *
+ * @param modifier Modifier (add clickable here)
+ * @param checked Checkbox state
+ * @param enabled Visual enabled state
+ * @param icon Optional leading icon
+ * @param title Primary text
+ * @param desc Optional description
+ * @param extraContent Additional content below description
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsCheckBox(

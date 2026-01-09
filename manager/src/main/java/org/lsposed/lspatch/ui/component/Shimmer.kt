@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
+/** Gradient colors for the shimmer animation effect. */
 private val ShimmerColorShades
     @Composable get() = listOf(
         MaterialTheme.colorScheme.secondaryContainer.copy(0.9f),
@@ -21,8 +22,22 @@ private val ShimmerColorShades
         MaterialTheme.colorScheme.secondaryContainer.copy(0.9f)
     )
 
+/**
+ * Scope providing the animated gradient brush for shimmer effects.
+ * @property brush Animated linear gradient brush to apply to placeholder content
+ */
 class ShimmerScope(val brush: Brush)
 
+/**
+ * Animated shimmer effect for loading placeholders.
+ *
+ * Creates a moving gradient animation commonly used to indicate
+ * content is loading. The effect can be disabled to show static content.
+ *
+ * @param modifier Modifier for the surface container
+ * @param enabled Whether the shimmer animation is active
+ * @param content Composable content that can use [ShimmerScope.brush]
+ */
 @Composable
 fun ShimmerAnimation(
     modifier: Modifier = Modifier,

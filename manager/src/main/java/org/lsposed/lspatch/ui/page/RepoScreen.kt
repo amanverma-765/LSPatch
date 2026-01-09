@@ -12,6 +12,12 @@ import androidx.compose.ui.text.style.TextAlign
 import com.ramcosta.composedestinations.annotation.Destination
 import org.lsposed.lspatch.ui.component.CenterTopBar
 
+/**
+ * Repository screen placeholder.
+ *
+ * Reserved for future implementation of Xposed module repository
+ * browsing and downloading functionality.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination
 @Composable

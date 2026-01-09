@@ -23,6 +23,18 @@ import org.lsposed.lspatch.ui.page.manage.AppManageBody
 import org.lsposed.lspatch.ui.page.manage.AppManageFab
 import org.lsposed.lspatch.ui.page.manage.ModuleManageBody
 
+/**
+ * Management screen with tabbed interface for apps and modules.
+ *
+ * Contains two swipeable pages:
+ * - Apps tab: Shows patched applications with management options
+ * - Modules tab: Shows installed Xposed modules
+ *
+ * The FAB on the Apps tab launches the new patch workflow.
+ *
+ * @param navigator Navigation controller for sub-screens
+ * @param resultRecipient Receives results from app selection dialogs
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPagerApi::class)
 @Destination
 @Composable

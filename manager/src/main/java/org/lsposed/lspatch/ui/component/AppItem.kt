@@ -21,6 +21,21 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import org.lsposed.lspatch.ui.theme.LSPTheme
 
+/**
+ * Reusable list item for displaying app information.
+ *
+ * Shows app icon, label, and package name in a consistent row layout.
+ * Supports optional checkbox for selection or custom right-side content.
+ *
+ * @param modifier Modifier for the container
+ * @param icon App icon as [ImageBitmap]
+ * @param label Human-readable app name
+ * @param packageName Package identifier (displayed in monospace)
+ * @param checked If non-null, shows a checkbox with this state
+ * @param rightIcon Custom composable for right side (mutually exclusive with [checked])
+ * @param additionalContent Extra content below the package name
+ * @throws IllegalArgumentException If both [checked] and [rightIcon] are set
+ */
 @Composable
 fun AppItem(
     modifier: Modifier = Modifier,

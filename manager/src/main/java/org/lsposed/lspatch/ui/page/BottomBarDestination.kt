@@ -9,6 +9,18 @@ import com.ramcosta.composedestinations.spec.DirectionDestinationSpec
 import org.lsposed.lspatch.R
 import org.lsposed.lspatch.ui.page.destinations.*
 
+/**
+ * Enumeration of main navigation destinations in the bottom bar.
+ *
+ * Each destination defines the screen's navigation target, localized label,
+ * and icons for selected/unselected states. Used by the bottom navigation
+ * component to render tabs and handle navigation.
+ *
+ * @property direction Navigation destination spec for Compose Destinations
+ * @property label String resource ID for the tab label
+ * @property iconSelected Icon shown when tab is active
+ * @property iconNotSelected Icon shown when tab is inactive
+ */
 enum class BottomBarDestination(
     val direction: DirectionDestinationSpec,
     @StringRes val label: Int,

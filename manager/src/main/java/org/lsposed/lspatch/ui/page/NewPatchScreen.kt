@@ -59,10 +59,30 @@ import org.lsposed.lspatch.util.ShizukuApi
 
 private const val TAG = "NewPatchPage"
 
+/** Launch mode: Select APK from storage. */
 const val ACTION_STORAGE = 0
+/** Launch mode: Select app from installed list. */
 const val ACTION_APPLIST = 1
+/** Launch mode: Patch APK from incoming intent. */
 const val ACTION_INTENT_INSTALL = 2
 
+/**
+ * APK patching workflow screen.
+ *
+ * Multi-step wizard that handles:
+ * 1. APK selection (from storage, app list, or intent)
+ * 2. Patch configuration (manager/embedded mode, options)
+ * 3. Patching execution with real-time log output
+ * 4. Installation of patched APK
+ *
+ * State is managed via [NewPatchViewModel] with distinct states:
+ * INIT -> SELECTING -> CONFIGURING -> PATCHING -> FINISHED/ERROR
+ *
+ * @param navigator Navigation controller
+ * @param resultRecipient Receives app selection results
+ * @param id Launch mode ([ACTION_STORAGE], [ACTION_APPLIST], [ACTION_INTENT_INSTALL])
+ * @param data Optional URI for [ACTION_INTENT_INSTALL] mode
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination
 @Composable

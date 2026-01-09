@@ -11,6 +11,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 
+/**
+ * Settings item with a trailing switch toggle.
+ *
+ * Note: Click handling must be added via the [modifier] parameter;
+ * the switch itself does not handle clicks.
+ *
+ * @param modifier Modifier (add clickable here)
+ * @param checked Switch state
+ * @param enabled Visual enabled state
+ * @param icon Optional leading icon
+ * @param title Primary text
+ * @param desc Optional description
+ * @param extraContent Additional content below description
+ */
 @Composable
 fun SettingsSwitch(
     modifier: Modifier = Modifier,

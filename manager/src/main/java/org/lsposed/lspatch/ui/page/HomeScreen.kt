@@ -45,6 +45,18 @@ import org.lsposed.lspatch.ui.util.LocalSnackbarHost
 import org.lsposed.lspatch.util.ShizukuApi
 import rikka.shizuku.Shizuku
 
+/**
+ * Home screen displaying LSPatch status and information.
+ *
+ * Shows:
+ * - Shizuku connection status card (clickable to request permission)
+ * - Version information card (API, LSPatch, framework, system, device)
+ * - Support/links card
+ *
+ * Also handles incoming ACTION_VIEW intents for direct APK patching.
+ *
+ * @param navigator Navigation controller for screen transitions
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @RootNavGraph(start = true)
 @Destination

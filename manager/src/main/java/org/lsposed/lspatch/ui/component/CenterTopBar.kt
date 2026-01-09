@@ -11,6 +11,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import org.lsposed.lspatch.ui.util.SampleStringProvider
 
+/**
+ * Center-aligned top app bar with styled title text.
+ *
+ * Displays the title in primary color with bold monospace font,
+ * consistent with the LSPatch visual identity.
+ *
+ * @param text Title text to display
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview
 @Composable
