@@ -22,6 +22,7 @@ import com.wind.meditor.property.ModificationProperty;
 import com.wind.meditor.utils.NodeValue;
 
 import org.apache.commons.io.FilenameUtils;
+import org.lsposed.lspatch.share.ApksBundleHelper;
 import org.lsposed.lspatch.share.Constants;
 import org.lsposed.lspatch.share.LSPConfig;
 import org.lsposed.lspatch.share.PatchConfig;
@@ -38,8 +39,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
@@ -52,19 +51,85 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+/**
+ * Main entry point for the LSPatch command-line APK patching tool.
+ *
+ * <p>LSPatch modifies Android APK files to inject the LSPosed/Xposed framework,
+ * enabling Xposed modules to function without root access. This class handles:
+ * <ul>
+ *   <li>Command-line argument parsing via JCommander</li>
+ *   <li>APK extraction and modification using apkzlib</li>
+ *   <li>AndroidManifest.xml modification to inject the custom AppComponentFactory</li>
+ *   <li>Embedding of loader DEX files and native libraries</li>
+ *   <li>APK re-signing with custom or default keystore</li>
+ *   <li>Support for split APKs and .apks bundles</li>
+ * </ul>
+ *
+ * <h2>Patching Process Overview</h2>
+ * <ol>
+ *   <li>Parse input APK(s) or extract from .apks bundle</li>
+ *   <li>Store original APK at {@code assets/lspatch/origin.apk}</li>
+ *   <li>Extract original signature for bypass (if enabled)</li>
+ *   <li>Modify AndroidManifest.xml to use {@link org.lsposed.lspatch.share.Constants#PROXY_APP_COMPONENT_FACTORY}</li>
+ *   <li>Inject metaloader.dex as classes.dex (bootstrap entry point)</li>
+ *   <li>Add loader.dex and liblspatch.so for all architectures</li>
+ *   <li>Embed Xposed modules (if not using manager mode)</li>
+ *   <li>Re-sign the APK</li>
+ * </ol>
+ *
+ * <h2>Usage</h2>
+ * <pre>{@code
+ * # Basic patching
+ * java -jar lspatch.jar app.apk -o output/
+ *
+ * # With signature bypass and debuggable flag
+ * java -jar lspatch.jar app.apk -o output/ -l 2 -d
+ *
+ * # Embed modules directly
+ * java -jar lspatch.jar app.apk -o output/ -m module1.apk -m module2.apk
+ *
+ * # Use manager mode (modules managed by LSPatch Manager app)
+ * java -jar lspatch.jar app.apk -o output/ --manager
+ * }</pre>
+ *
+ * @see org.lsposed.lspatch.share.PatchConfig
+ * @see org.lsposed.lspatch.share.Constants
+ */
 public class LSPatch {
 
+    /**
+     * Exception thrown when a patching operation fails.
+     *
+     * <p>This error is thrown for various patching failures such as:
+     * <ul>
+     *   <li>Invalid or missing input APK</li>
+     *   <li>Failed to extract original signature</li>
+     *   <li>Manifest parsing errors</li>
+     *   <li>Signing failures</li>
+     * </ul>
+     */
     static class PatchError extends Error {
+        /**
+         * Creates a patch error with a message and cause.
+         *
+         * @param message Description of the error
+         * @param cause   The underlying exception
+         */
         public PatchError(String message, Throwable cause) {
             super(message, cause);
         }
 
+        /**
+         * Creates a patch error with only a message.
+         *
+         * @param message Description of the error
+         */
         PatchError(String message) {
             super(message);
         }
     }
 
-    @Parameter(description = "apks")
+    @Parameter(description = "apk(s) or .apks bundle(s)")
     private List<String> apkPaths = new ArrayList<>();
 
     @Parameter(names = {"-h", "--help"}, help = true, order = 0, description = "Print this message")
@@ -100,7 +165,13 @@ public class LSPatch {
     @Parameter(names = {"-m", "--embed"}, description = "Embed provided modules to apk")
     private List<String> modules = new ArrayList<>();
 
+    /** Standard path to AndroidManifest.xml inside APK files. */
     private static final String ANDROID_MANIFEST_XML = "AndroidManifest.xml";
+
+    /**
+     * Set of supported CPU architectures for native library injection.
+     * LSPatch includes liblspatch.so for each of these architectures.
+     */
     private static final HashSet<String> ARCHES = new HashSet<>(Arrays.asList(
             "armeabi-v7a",
             "arm64-v8a",
@@ -108,15 +179,32 @@ public class LSPatch {
             "x86_64"
     ));
 
+    /**
+     * ZFile options for APK alignment.
+     * Native libraries (.so) and the embedded original APK are aligned to 4KB boundaries
+     * for optimal memory-mapping performance on Android.
+     */
     private static final ZFileOptions Z_FILE_OPTIONS = new ZFileOptions().setAlignmentRule(AlignmentRules.compose(
             AlignmentRules.constantForSuffix(".so", 4096),
             AlignmentRules.constantForSuffix(ORIGINAL_APK_ASSET_PATH, 4096)
     ));
 
+    /** JCommander instance for parsing command-line arguments. */
     private final JCommander jCommander;
 
+    /** Logger instance for outputting progress and error messages. */
     private final Logger logger;
 
+    /**
+     * Creates a new LSPatch instance with the specified logger and command-line arguments.
+     *
+     * <p>This constructor parses the command-line arguments and validates them.
+     * If validation fails (e.g., no APK specified, conflicting options), the
+     * {@link #help} flag is set to true.
+     *
+     * @param logger Logger implementation for output (e.g., {@link JavaLogger})
+     * @param args   Command-line arguments
+     */
     public LSPatch(Logger logger, String... args) {
         jCommander = JCommander.newBuilder().addObject(this).build();
         try {
@@ -126,7 +214,7 @@ public class LSPatch {
             help = true;
         }
         if (apkPaths == null || apkPaths.isEmpty()) {
-            logger.e("No apk specified\n");
+            logger.e("No apk or .apks bundle specified\n");
             help = true;
         }
         if (!modules.isEmpty() && useManager) {
@@ -138,6 +226,16 @@ public class LSPatch {
         logger.verbose = verbose;
     }
 
+    /**
+     * Main entry point for the LSPatch CLI tool.
+     *
+     * <p>Creates an LSPatch instance with a {@link JavaLogger} and executes
+     * the patching operation. If help is requested or arguments are invalid,
+     * prints usage information and exits.
+     *
+     * @param args Command-line arguments
+     * @throws IOException If file operations fail
+     */
     public static void main(String... args) throws IOException {
         LSPatch lspatch = new LSPatch(new JavaLogger(), args);
         if (lspatch.help) {
@@ -151,9 +249,49 @@ public class LSPatch {
         }
     }
 
+    /**
+     * Executes the patching operation based on parsed command-line arguments.
+     *
+     * <p>This method orchestrates the full patching workflow:
+     * <ol>
+     *   <li>Expands .apks bundles to individual APKs (if applicable)</li>
+     *   <li>Patches each APK using {@link #patch(File, File)}</li>
+     *   <li>Bundles multiple patched APKs back into an .apks file (if applicable)</li>
+     * </ol>
+     *
+     * <p>Output files are named using the pattern: {@code {basename}-{version}-lspatched.apk}
+     *
+     * @throws PatchError If patching fails
+     * @throws IOException If file operations fail
+     */
     public void doCommandLine() throws PatchError, IOException {
         var outputDir = new File(outputPath);
         outputDir.mkdirs();
+
+        // Expand .apks bundles to individual APKs
+        List<String> expandedApkPaths = new ArrayList<>();
+        File tempDir = null;
+
+        for (var path : apkPaths) {
+            if (ApksBundleHelper.isApksBundleAny(path)) {
+                logger.i("Extracting bundle: " + path);
+                if (tempDir == null) {
+                    tempDir = Files.createTempDirectory("lspatch-bundle-").toFile();
+                    tempDir.deleteOnExit();
+                }
+                List<String> extracted = ApksBundleHelper.extractBundle(new File(path), tempDir);
+                logger.i("Extracted " + extracted.size() + " APK(s) from bundle");
+                for (String apkPath : extracted) {
+                    logger.d("  - " + new File(apkPath).getName());
+                }
+                expandedApkPaths.addAll(extracted);
+            } else {
+                expandedApkPaths.add(path);
+            }
+        }
+
+        // Update apkPaths for split detection logic in patch()
+        apkPaths = expandedApkPaths;
 
         List<File> patchedFiles = new ArrayList<>();
         String basePackageName = null;
@@ -204,46 +342,42 @@ public class LSPatch {
             ).getAbsoluteFile();
 
             logger.i("Creating bundle: " + bundleFile.getName());
-
-            try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(bundleFile))) {
-                // Use STORED method (no compression) for APKs
-                zos.setMethod(ZipOutputStream.STORED);
-
-                for (File apkFile : patchedFiles) {
-                    logger.d("Adding to bundle: " + apkFile.getName());
-                    ZipEntry entry = new ZipEntry(apkFile.getName());
-                    entry.setMethod(ZipEntry.STORED);
-                    entry.setSize(apkFile.length());
-                    entry.setCompressedSize(apkFile.length());
-                    // Calculate CRC32 for STORED entries
-                    entry.setCrc(calculateCrc32(apkFile));
-
-                    zos.putNextEntry(entry);
-                    Files.copy(apkFile.toPath(), zos);
-                    zos.closeEntry();
-
-                    // Delete individual APK after adding to bundle
-                    apkFile.delete();
-                }
+            for (File apkFile : patchedFiles) {
+                logger.d("Adding to bundle: " + apkFile.getName());
             }
+
+            ApksBundleHelper.createBundle(patchedFiles, bundleFile, true);
             logger.i("Done. Output bundle: " + bundleFile.getAbsolutePath());
         } else if (patchedFiles.size() == 1) {
             logger.i("Done. Output APK: " + patchedFiles.get(0).getAbsolutePath());
         }
     }
 
-    private long calculateCrc32(File file) throws IOException {
-        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
-        try (InputStream is = new FileInputStream(file)) {
-            byte[] buffer = new byte[8192];
-            int len;
-            while ((len = is.read(buffer)) != -1) {
-                crc.update(buffer, 0, len);
-            }
-        }
-        return crc.getValue();
-    }
-
+    /**
+     * Patches a single APK file with the LSPatch framework.
+     *
+     * <p>This is the core patching method that modifies an APK to enable Xposed
+     * module functionality. The patching process:
+     * <ol>
+     *   <li>Opens source APK and embeds it at {@code assets/lspatch/origin.apk}</li>
+     *   <li>Sets up APK signing with default or custom keystore</li>
+     *   <li>Extracts original signature (if signature bypass is enabled)</li>
+     *   <li>Parses AndroidManifest.xml to extract appComponentFactory and minSdkVersion</li>
+     *   <li>Modifies manifest to inject LSPatch's proxy AppComponentFactory</li>
+     *   <li>Adds metaloader.dex as the bootstrap entry point</li>
+     *   <li>Adds loader.dex and native libraries (if not using manager mode)</li>
+     *   <li>Embeds Xposed modules (if specified)</li>
+     *   <li>Signs and writes the patched APK</li>
+     * </ol>
+     *
+     * <p>For split APKs (files starting with "split_"), only essential modifications
+     * are applied: the APK is re-signed, and versionCode is updated if override is enabled.
+     *
+     * @param srcApkFile Source APK file to patch
+     * @param outputFile Destination for the patched APK
+     * @throws PatchError If patching fails (invalid APK, signing error, etc.)
+     * @throws IOException If file operations fail
+     */
     public void patch(File srcApkFile, File outputFile) throws PatchError, IOException {
         if (!srcApkFile.exists())
             throw new PatchError("The source apk file does not exit. Please provide a correct path.");
@@ -414,6 +548,20 @@ public class LSPatch {
         logger.i("Done. Output APK: " + outputFile.getAbsolutePath());
     }
 
+    /**
+     * Embeds Xposed modules into the patched APK.
+     *
+     * <p>For each module specified via the {@code -m/--embed} argument, this method:
+     * <ol>
+     *   <li>Opens the module APK and parses its package name from AndroidManifest.xml</li>
+     *   <li>Adds the module APK to the patched APK at {@code assets/lspatch/modules/{packageName}.apk}</li>
+     * </ol>
+     *
+     * <p>Embedded modules are loaded at runtime by the LSPatch loader without requiring
+     * the LSPatch Manager app. This is useful for standalone patched APKs.
+     *
+     * @param zFile The ZFile representing the patched APK being built
+     */
     private void embedModules(ZFile zFile) {
         for (var module : modules) {
             File file = new File(module);
@@ -431,6 +579,28 @@ public class LSPatch {
         }
     }
 
+    /**
+     * Modifies the AndroidManifest.xml to inject LSPatch configuration.
+     *
+     * <p>This method makes the following modifications to the manifest:
+     * <ul>
+     *   <li>Sets {@code android:appComponentFactory} to LSPatch's proxy factory</li>
+     *   <li>Optionally sets {@code android:debuggable="true"}</li>
+     *   <li>Optionally overrides {@code android:versionCode} to 1</li>
+     *   <li>Ensures {@code minSdkVersion} is at least 28 (Android 9)</li>
+     *   <li>Adds "lspatch" metadata with Base64-encoded configuration</li>
+     *   <li>Adds QUERY_ALL_PACKAGES permission (if using manager mode)</li>
+     * </ul>
+     *
+     * <p>The metadata contains a Base64-encoded JSON {@link PatchConfig} that the
+     * loader reads at runtime to determine patch settings.
+     *
+     * @param is            Input stream of the original AndroidManifest.xml
+     * @param metadata      Base64-encoded PatchConfig JSON
+     * @param minSdkVersion Original minSdkVersion from the manifest
+     * @return Modified AndroidManifest.xml as a byte array
+     * @throws IOException If reading or writing the manifest fails
+     */
     private byte[] modifyManifestFile(InputStream is, String metadata, int minSdkVersion) throws IOException {
         ModificationProperty property = new ModificationProperty();
 
